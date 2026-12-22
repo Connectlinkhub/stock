@@ -1,0 +1,252 @@
+
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Imperial International Stock</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 12px; background: #f4f6f8; color: #222; }
+  h1 { font-size: 20px; text-align: center; margin: 8px 0 16px; }
+  h2 { font-size: 17px; margin: 18px 0 8px; }
+  .card { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  label { display: block; font-size: 13px; margin-top: 8px; }
+  input, select { width: 100%; padding: 9px; margin-top: 3px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; font-size: 15px; }
+  button { width: 100%; padding: 11px; margin-top: 12px; background: #1f6feb; color: #fff; border: none; border-radius: 5px; font-size: 15px; cursor: pointer; }
+  button.secondary { background: #2da44e; }
+  button.danger { background: #cf222e; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+  th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
+  th { background: #eef2f7; }
+  .warn { background: #fff3cd; }
+  .expired { background: #f8d7da; }
+  .accounts { display: flex; gap: 8px; }
+  .accounts div { flex: 1; background: #eef6ff; border-radius: 6px; padding: 8px; text-align: center; font-size: 14px; }
+  .accounts strong { display: block; font-size: 18px; margin-top: 4px; }
+  .row-btns { display: flex; gap: 6px; }
+  .row-btns button { margin-top: 0; padding: 4px 8px; width: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h1>Imperial International Stock</h1>
+
+<div class="card">
+  <h2>Naya Entry</h2>
+  <label>Item Code
+    <input id="itemCode" list="itemList" placeholder="Code">
+  </label>
+  <label>Item Name
+    <input id="itemName" list="itemList" placeholder="Naam">
+  </label>
+  <datalist id="itemList"></datalist>
+
+  <label>Account
+    <select id="account">
+      <option value="Sumo Save">Sumo Save</option>
+      <option value="Apollo Pharmacy">Apollo Pharmacy</option>
+    </select>
+  </label>
+  <label>Type
+    <select id="type">
+      <option value="IN">IN (stock aaya)</option>
+      <option value="OUT">OUT (supply gaya)</option>
+    </select>
+  </label>
+  <label>Quantity
+    <input id="qty" type="number" min="1" placeholder="Quantity">
+  </label>
+  <label>Expiry Date (sirf IN ke liye)
+    <input id="expiry" type="date">
+  </label>
+  <button onclick="addEntry()">Save Entry</button>
+</div>
+
+<div class="card">
+  <h2>Current Stock (dono accounts)</h2>
+  <div class="accounts">
+    <div>Sumo Save<strong id="totSumo">0</strong></div>
+    <div>Apollo Pharmacy<strong id="totApollo">0</strong></div>
+  </div>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th><th>Item</th><th>Sumo Save</th><th>Apollo</th><th>Total</th><th>Nearest Expiry</th>
+        </tr>
+      </thead>
+      <tbody id="stockBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Entries History</h2>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Code</th><th>Item</th><th>Account</th><th>Type</th><th>Qty</th><th>Expiry</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="historyBody"></tbody>
+    </table>
+  </div>
+  <button class="secondary" onclick="exportExcel()">Excel (CSV) Export</button>
+  <button class="danger" onclick="clearAll()">Sab data delete karein</button>
+</div>
+
+<script>
+const STORAGE_KEY = "imperial_stock_v1";
+const ACCOUNTS = ["Sumo Save", "Apollo Pharmacy"];
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"items":{},"entries":[]}');
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getStock(code, account) {
+  let total = 0;
+  data.entries.forEach(e => {
+    if (e.code === code && e.account === account) {
+      total += e.type === "IN" ? e.qty : -e.qty;
+    }
+  });
+  return total;
+}
+
+function nearestExpiry(code) {
+  const dates = data.entries
+    .filter(e => e.code === code && e.type === "IN" && e.expiry)
+    .map(e => e.expiry)
+    .sort();
+  return dates.length ? dates[0] : "";
+}
+
+function addEntry() {
+  const code = document.getElementById("itemCode").value.trim();
+  const name = document.getElementById("itemName").value.trim();
+  const account = document.getElementById("account").value;
+  const type = document.getElementById("type").value;
+  const qty = parseInt(document.getElementById("qty").value, 10);
+  const expiry = document.getElementById("expiry").value;
+
+  if (!code || !name || !qty || qty <= 0) {
+    alert("Item code, naam aur quantity bharein.");
+    return;
+  }
+
+  if (!data.items[code]) {
+    data.items[code] = name;
+  }
+
+  if (type === "OUT" && getStock(code, account) < qty) {
+    if (!confirm("Stock kam hai. Phir bhi entry karni hai?")) return;
+  }
+
+  data.entries.push({
+    date: todayStr(),
+    code, account, type, qty,
+    expiry: type === "IN" ? expiry : "",
+    name: data.items[code]
+  });
+
+  save();
+  clearForm();
+  render();
+}
+
+function clearForm() {
+  document.getElementById("itemCode").value = "";
+  document.getElementById("itemName").value = "";
+  document.getElementById("qty").value = "";
+  document.getElementById("expiry").value = "";
+}
+
+function deleteEntry(index) {
+  if (!confirm("Ye entry delete karni hai?")) return;
+  data.entries.splice(index, 1);
+  save();
+  render();
+}
+
+function clearAll() {
+  if (!confirm("Pakka sab data delete karna hai?")) return;
+  data = { items: {}, entries: [] };
+  save();
+  render();
+}
+
+function render() {
+  const datalist = document.getElementById("itemList");
+  datalist.innerHTML = "";
+  Object.keys(data.items).forEach(code => {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.label = data.items[code];
+    datalist.appendChild(opt);
+  });
+
+  let totSumo = 0, totApollo = 0;
+  const stockBody = document.getElementById("stockBody");
+  stockBody.innerHTML = "";
+  const today = todayStr();
+
+  Object.keys(data.items).forEach(code => {
+    const sumo = getStock(code, "Sumo Save");
+    const apollo = getStock(code, "Apollo Pharmacy");
+    totSumo += sumo;
+    totApollo += apollo;
+    const exp = nearestExpiry(code);
+    let cls = "";
+    if (exp && exp < today) cls = "expired";
+    else if (exp) {
+      const days = (new Date(exp) - new Date(today)) / 86400000;
+      if (days <= 30) cls = "warn";
+    }
+    const tr = document.createElement("tr");
+    tr.className = cls;
+    tr.innerHTML = `<td>${code}</td><td>${data.items[code]}</td><td>${sumo}</td><td>${apollo}</td><td>${sumo + apollo}</td><td>${exp || "-"}</td>`;
+    stockBody.appendChild(tr);
+  });
+
+  document.getElementById("totSumo").textContent = totSumo;
+  document.getElementById("totApollo").textContent = totApollo;
+
+  const historyBody = document.getElementById("historyBody");
+  historyBody.innerHTML = "";
+  data.entries.forEach((e, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${e.date}</td><td>${e.code}</td><td>${e.name}</td><td>${e.account}</td><td>${e.type}</td><td>${e.qty}</td><td>${e.expiry || "-"}</td><td><button class="danger" onclick="deleteEntry(${i})">X</button></td>`;
+    historyBody.appendChild(tr);
+  });
+}
+
+function exportExcel() {
+  const rows = [["Date", "Code", "Item", "Account", "Type", "Qty", "Expiry"]];
+  data.entries.forEach(e => {
+    rows.push([e.date, e.code, e.name, e.account, e.type, e.qty, e.expiry || ""]);
+  });
+  rows.push([]);
+  rows.push(["Item Code", "Item", "Sumo Save", "Apollo Pharmacy", "Total", "Nearest Expiry"]);
+  Object.keys(data.items).forEach(code => {
+    const s = getStock(code, "Sumo Save");
+    const a = getStock(code, "Apollo Pharmacy");
+    rows.push([code, data.items[code], s, a, s + a, nearestExpiry(code)]);
+  });
+
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Imperial_International_Stock.csv";
+  a.click();
+}
+
+render();
+</script>
+</body>
+</html>
